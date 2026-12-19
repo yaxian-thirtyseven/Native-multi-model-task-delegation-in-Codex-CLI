@@ -31,6 +31,43 @@ class InstallTests(unittest.TestCase):
         self.assertIn("Existing instructions.", files["AGENTS.md"])
         self.assertIn("<!-- codex-routing:start -->", files["AGENTS.md"])
 
+    def test_render_preserves_trusted_hook_state(self):
+        original = '[hooks.state]\nstartup = "trusted"\n'
+        (self.home / "config.toml").write_text(original)
+        files = installer.render(self.home)
+        self.assertIn('[hooks.state]\nstartup = "trusted"', files["config.toml"])
+
+    def test_render_rejects_inline_hooks_and_legacy_profiles(self):
+        cases = (
+            ('[hooks]\nSessionStart = []\n', "hooks"),
+            ('[profiles.old]\nmodel = "old"\n', "profiles"),
+            ('[profile]\nmodel = "old"\n', "profile"),
+        )
+        for config, expected in cases:
+            with self.subTest(expected=expected):
+                (self.home / "config.toml").write_text(config)
+                with self.assertRaisesRegex(ValueError, "迁移"):
+                    installer.render(self.home)
+
+    def test_installed_role_and_routing_protocol(self):
+        with patch.object(installer, "strict_check"):
+            installer.install(self.home)
+        luna = (self.home / "agents/worker_luna.toml").read_text()
+        luna_config = (self.home / "luna.config.toml").read_text()
+        sol = (self.home / "agents/reviewer_sol.toml").read_text()
+        sol_config = (self.home / "sol.config.toml").read_text()
+        main = (self.home / "config.toml").read_text()
+        rules = (self.home / "AGENTS.md").read_text()
+        self.assertIn('model = "gpt-6-luna"', luna)
+        self.assertIn('model = "gpt-6.2-sol"', sol)
+        self.assertIn('sandbox_mode = "workspace-write"', luna)
+        self.assertIn('sandbox_mode = "read-only"', sol)
+        self.assertIn('model_reasoning_effort = "medium"', luna_config)
+        self.assertIn('model_reasoning_effort = "medium"', sol_config)
+        self.assertIn('sandbox_mode = "workspace-write"', main)
+        for rule in ("Astra 默认", "验收失败计为 1", "仍有证据失败则计为 2", "返工成功则该验收点失败计数清零", "基础设施故障、权限受限", "task_name 使用角色前缀"):
+            self.assertIn(rule, rules)
+
     def test_repeated_install_is_idempotent(self):
         with patch.object(installer, "strict_check"):
             installer.install(self.home)
@@ -48,6 +85,20 @@ class InstallTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "rejected"):
                 installer.install(self.home)
         self.assertEqual((self.home / "config.toml").read_bytes(), original)
+        self.assertFalse((self.home / "luna.config.toml").exists())
+
+    def test_render_time_edit_is_preserved_and_install_aborts(self):
+        config = self.home / "config.toml"
+        concurrent_edit = config.read_text() + "# edited during render\n"
+        original_render = installer.render
+        def edit_after_render(home):
+            files = original_render(home)
+            config.write_text(concurrent_edit)
+            return files
+        with patch.object(installer, "render", side_effect=edit_after_render):
+            with self.assertRaisesRegex(RuntimeError, "安装期间文件发生变化"):
+                installer.install(self.home)
+        self.assertEqual(config.read_text(), concurrent_edit)
         self.assertFalse((self.home / "luna.config.toml").exists())
 
     def test_probe_script_reports_groups_and_is_bounded(self):

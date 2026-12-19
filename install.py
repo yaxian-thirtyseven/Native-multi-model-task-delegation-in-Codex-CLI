@@ -44,7 +44,9 @@ def render(home):
     for role, model in MODELS.items():
         name = "config.toml" if role == "main" else f"{role}.config.toml"
         doc = tomlkit.parse(read(home / name))
-        if any(k in doc for k in ("hooks", "profiles", "profile")):
+        hooks = doc.get("hooks")
+        has_inline_hooks = hooks is not None and any(k != "state" for k in hooks)
+        if has_inline_hooks or any(k in doc for k in ("profiles", "profile")):
             raise ValueError(f"请先迁移 {name} 中的 hooks 或旧 profile 设置")
         doc.update(model=model, model_reasoning_effort="medium")
         if role == "main":
@@ -120,13 +122,26 @@ def install(home):
 
 
 def _install_locked(home):
+    names = (SCRIPT, "config.toml", "luna.config.toml", "sol.config.toml",
+             "agents/worker_luna.toml", "agents/reviewer_luna.toml",
+             "agents/reviewer_sol.toml", "hooks.json", "AGENTS.md")
+    snapshot = {}
+    for name in names:
+        path = home / name
+        if path.is_symlink() or path.parent.resolve() != path.parent:
+            raise ValueError(f"请检查符号链接 {name}")
+        snapshot[path] = ((path.read_bytes(), path.stat().st_mode & 0o777)
+                          if path.exists() else None)
     files = render(home)
     changes = {}
     for name, body in files.items():
         path = home / name
         if path.is_symlink() or path.parent.resolve() != path.parent:
             raise ValueError(f"请检查符号链接 {name}")
-        old = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+        old = snapshot[path]
+        current = (path.read_bytes(), path.stat().st_mode & 0o777) if path.exists() else None
+        if current != old:
+            raise RuntimeError(f"安装期间文件发生变化 {path.name}")
         new = (body.encode(), 0o700 if name == SCRIPT else 0o600)
         if old != new:
             changes[path] = old, new
