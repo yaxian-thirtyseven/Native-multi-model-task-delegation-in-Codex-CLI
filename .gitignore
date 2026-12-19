@@ -1,0 +1,14 @@
+*
+!/.gitignore
+!/README.md
+!/install.py
+!/test_install.py
+!/requirements.txt
+!/templates/
+!/templates/routing.md
+!/templates/agents/
+!/templates/agents/worker_luna.toml
+!/templates/agents/reviewer_luna.toml
+!/templates/agents/reviewer_sol.toml
+!/scripts/
+!/scripts/detect-local-tools.sh
