@@ -1,17 +1,22 @@
 # Codex CLI 原生多模型任务分工
 
-在 WSL2 中使用同一份 Codex 登录状态。Astra 负责规划，Luna 执行，检查优先使用本地工具。调度依赖全局指令和 CLI 暴露的代理能力，无法保证每次任务都按预期分派或节省固定比例的额度。
+在 WSL2 中使用同一份 Codex 登录状态。按难度选择执行模型，检查优先使用本地工具。调度依赖全局指令和 CLI 暴露的代理能力，无法保证每次任务都按预期分派或节省固定比例的额度。
 
 | 用途 | 模型 | 推理强度 | 权限 |
 | --- | --- | --- | --- |
 | 主线程 | gpt-6.3-astra | medium | 工作区写入 |
 | worker_luna | gpt-6-luna | medium | 工作区写入 |
+| worker_sol | gpt-6.2-sol | medium | 工作区写入 |
 | reviewer_luna | gpt-6-luna | low | 只读 |
 | reviewer_sol | gpt-6.2-sol | medium | 只读 |
 
 ## 调度约束
 
-Astra 只负责规划、拆分、路由和汇总；编码任务优先交给 worker_luna。同一验收点第一次确有失败计为 1，应指导原执行者返工；第二次连续失败才由 Astra 接手，成功后失败计数清零。权限或基础设施问题不计入失败次数。创建子任务时，`task_name` 使用角色前缀（如 `worker_luna_`）。这些内容是给 Codex 的指令约束，不是运行时硬限流，实际遵循情况取决于模型与 CLI。
+按整项工作选一次。机械批处理用 Luna，中等公开文本或通用算法用 DeepSeek Flash，跨模块实施用 Sol，高风险多系统问题用 Astra。短任务直接做。已有上下文优先复用，默认最多派一次或发一次 API 请求，失败后当前会话补齐。不自动唤醒审查者。
+
+这是会话指令，无法强制切换当前主模型或保证额度。对大量同类小任务，可在启动时直接选 Luna，避免先启动强模型。仅在宿主提供目标模型时使用该档。
+
+Flash 是单次 HTTPS 文本调用，无文件和终端权限。仅在允许联网的环境中通过安全凭据管理方式提供环境变量 `DEEPSEEK_API_KEY`，不要把值写进提示、参数或仓库。WSL 未设置该变量时，可读取 Windows 当前用户的 DPAPI 加密文件 `%LOCALAPPDATA%\CodexRouting\flash.dpapi`（CurrentUser、ASCII、无附加熵）。删除此文件可移除本地备用凭据。使用 Windows 互操作和网络须符合当前沙盒授权。调用 `python3 -I "${CODEX_HOME:-$HOME/.codex}/scripts/flash.py" --public`，从标准输入传入不超过 4000 字符的公开 UTF-8 文本。内容筛查不能替代人工脱敏。输出上限 1024 tokens。未配置或请求失败返回 2，继续在当前会话处理。DeepSeek 独立计费。
 
 ## 安装
 
@@ -41,5 +46,5 @@ PYTHONPATH="$PWD/.deps" python3 install.py
 - 试做字段重命名和并发审查，使用 `/subagents` 查看角色，用 `/status` 观察用量。主线程和子代理共用工作树，避免同时编辑同一文件。
 - 默认使用 `[agents]` 的 max_depth = 1、max_concurrent_threads_per_session = 3。若另设 V2 的同名并发上限，计入主线程时需用 4 才能容纳 1 主 3 子。
 - 若没有角色选择字段，可手动使用 `codex exec -p luna "独立子任务，禁止再委派。完成指定修改"` 或 `codex exec -p sol -s read-only "独立子任务，禁止再委派。审查当前差异"`。审查时显式指定只读。
-- 安装器合并 config.toml、luna.config.toml、sol.config.toml、hooks.json 和 AGENTS.md，替换三个同名 agents 文件和 scripts/detect-local-tools.sh。Codex 在 `/hooks` 信任状态写入的 `[hooks.state]` 会保留；遇到真正的内联 hooks 或旧 profiles 时先停止，避免丢失已有规则。
+- 安装器合并 config.toml、luna.config.toml、sol.config.toml、hooks.json 和 AGENTS.md，替换四个同名 agents 文件、scripts/flash.py和 scripts/detect-local-tools.sh。Codex 在 `/hooks` 信任状态写入的 `[hooks.state]` 会保留；遇到真正的内联 hooks 或旧 profiles 时先停止，避免丢失已有规则。
 - 有改动的既有文件在同目录保留 .bak.时间戳 副本。严格校验失败时自动回滚。工具探测在安装后独立执行，失败可再次运行脚本。手动撤销时关闭相关会话，恢复安装前对应备份，移除本次新增且未再修改的文件。请勿分享备份、认证文件、日志或工具缓存。

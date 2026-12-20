@@ -40,7 +40,7 @@ def read(path):
 
 
 def render(home):
-    files = {SCRIPT: (ROOT / SCRIPT).read_text()}
+    files = {"scripts/flash.py": (ROOT / "scripts/flash.py").read_text(), SCRIPT: (ROOT / SCRIPT).read_text()}
     for role, model in MODELS.items():
         name = "config.toml" if role == "main" else f"{role}.config.toml"
         doc = tomlkit.parse(read(home / name))
@@ -122,7 +122,7 @@ def install(home):
 
 
 def _install_locked(home):
-    names = (SCRIPT, "config.toml", "luna.config.toml", "sol.config.toml",
+    names = (SCRIPT, "scripts/flash.py", "agents/worker_sol.toml", "config.toml", "luna.config.toml", "sol.config.toml",
              "agents/worker_luna.toml", "agents/reviewer_luna.toml",
              "agents/reviewer_sol.toml", "hooks.json", "AGENTS.md")
     snapshot = {}

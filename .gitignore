@@ -12,3 +12,7 @@
 !/templates/agents/reviewer_sol.toml
 !/scripts/
 !/scripts/detect-local-tools.sh
+
+!/scripts/flash.py
+!/templates/agents/worker_sol.toml
+!/test_flash.py
