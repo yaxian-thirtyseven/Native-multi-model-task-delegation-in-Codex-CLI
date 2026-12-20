@@ -65,7 +65,7 @@ class InstallTests(unittest.TestCase):
         self.assertIn('model_reasoning_effort = "medium"', luna_config)
         self.assertIn('model_reasoning_effort = "medium"', sol_config)
         self.assertIn('sandbox_mode = "workspace-write"', main)
-        for rule in ("Astra 默认", "验收失败计为 1", "仍有证据失败则计为 2", "返工成功则该验收点失败计数清零", "基础设施故障、权限受限", "task_name 使用角色前缀"):
+        for rule in ("Astra 默认", "主线程须将全部执行派单", "子任务直接执行，禁止再委派", "按验收点独立计数", "首次有证据失败", "followup_task 附验收点和证据", "仅返工后新失败证据计第二次", "随即优先 followup_task 交还原 worker_luna", "实施、测试、审查返修、交付仍由 Luna 完成", "task_name 使用角色前缀"):
             self.assertIn(rule, rules)
 
     def test_repeated_install_is_idempotent(self):
@@ -121,9 +121,9 @@ class RoutingBudgetTest(unittest.TestCase):
     def test_dispatch_budget(self):
         from pathlib import Path
         rules = (Path(__file__).parent / "templates/routing.md").read_text(encoding="utf-8")
-        self.assertLess(len(rules.encode()), 2300)
-        for term in ("纯对话", "一次交一个 worker_luna", 'fork_turns="none"',
-                     "不轮询", "followup_task", "reviewer_sol", "仍有证据失败则计为 2"):
+        self.assertLess(len(rules.encode()), 2500)
+        for term in ("纯对话", "主线程须将全部执行派单", "一次交一个 worker_luna", 'fork_turns="none"',
+                     "不轮询", "followup_task", "reviewer_sol", "连续两次失败后", "随即优先 followup_task 交还原 worker_luna"):
             self.assertIn(term, rules)
         self.assertEqual(rules.count("目标、范围、约束"), 2)
         self.assertIn("所有独立 exec 含返工须授权", rules)
